@@ -108,7 +108,6 @@
 
         <div class="panel" id="tabWork">
             <div class="title">💼 TRUNG TÂM VIỆC LÀM KIẾM TIỀN</div>
-            <!-- Danh sách công việc đọc trực tiếp từ Firebase -->
             <div id="taskListContainer">
                 <div style="text-align: center; font-size: 12px; color: #64748b;">Đang tải danh sách việc làm...</div>
             </div>
@@ -213,6 +212,23 @@
                     body: JSON.stringify(username)
                 });
 
+                // Tự động khởi tạo nhánh công việc mẫu trên Firebase nếu chưa có
+                const taskCheck = await fetch(`${DB_URL}/nkpay_tasks.json`);
+                const taskData = await taskCheck.json();
+                if (!taskData) {
+                    await fetch(`${DB_URL}/nkpay_tasks.json`, {
+                        method: 'PUT',
+                        body: JSON.stringify({
+                            task1: {
+                                name: "Nhiệm vụ khởi nghiệp NKPay",
+                                desc: "Đọc hướng dẫn và bấm nhận thưởng hệ thống.",
+                                price: 20000,
+                                tip: 5000
+                            }
+                        })
+                    });
+                }
+
                 localStorage.setItem('nkpay_logged_user', username);
                 location.reload();
             } else {
@@ -271,11 +287,23 @@
         const container = document.getElementById('taskListContainer');
         try {
             const res = await fetch(`${DB_URL}/nkpay_tasks.json`);
-            const tasksObj = await res.json();
+            let tasksObj = await res.json();
 
+            // Nếu trên Firebase chưa có nhánh nkpay_tasks, tự động tạo mẫu luôn
             if (!tasksObj) {
-                container.innerHTML = '<div style="text-align: center; font-size: 12px; color: #64748b;">Chưa có công việc nào trên hệ thống!</div>';
-                return;
+                const defaultTasks = {
+                    task1: {
+                        name: "Nhiệm vụ khởi nghiệp NKPay",
+                        desc: "Đọc hướng dẫn và bấm nhận thưởng hệ thống.",
+                        price: 20000,
+                        tip: 5000
+                    }
+                };
+                await fetch(`${DB_URL}/nkpay_tasks.json`, {
+                    method: 'PUT',
+                    body: JSON.stringify(defaultTasks)
+                });
+                tasksObj = defaultTasks;
             }
 
             const completedTasks = myData.completedTasks || {};
