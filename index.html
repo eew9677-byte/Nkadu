@@ -57,8 +57,13 @@
         .expense { color: var(--pink); font-weight: bold; }
         
         .task-card { background: rgba(15, 23, 42, 0.8); border: 1px solid var(--yellow); padding: 12px; border-radius: 8px; margin-bottom: 10px; }
-        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); justify-content: center; align-items: center; z-index: 100; }
-        .modal-content { background: #0a1428; border: 2px solid var(--cyan); padding: 20px; border-radius: 12px; text-align: center; max-width: 300px; width: 100%; box-shadow: 0 0 25px rgba(0,240,255,0.5); }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); justify-content: center; align-items: center; z-index: 100; }
+        .modal-content { background: #0a1428; border: 2px solid var(--cyan); padding: 20px; border-radius: 12px; text-align: center; max-width: 320px; width: 100%; box-shadow: 0 0 25px rgba(0,240,255,0.5); }
+        
+        /* CSS cho biên lai */
+        .receipt-row { display: flex; justify-content: space-between; font-size: 12px; margin: 8px 0; border-bottom: 1px dashed rgba(255,255,255,0.1); padding-bottom: 6px; }
+        .receipt-label { color: #94a3b8; }
+        .receipt-val { color: #fff; font-weight: bold; }
     </style>
 </head>
 <body>
@@ -122,6 +127,7 @@
     </div>
 </div>
 
+<!-- Modal QR Code -->
 <div class="modal" id="qrModal">
     <div class="modal-content">
         <div style="color: var(--cyan); font-weight: bold; margin-bottom: 10px;">📷 MÃ QR STK CỦA BẠN</div>
@@ -132,6 +138,41 @@
         <button class="btn btn-red" style="margin-top: 0;" onclick="closeQRModal()">ĐÓNG</button>
     </div>
 </div>
+
+<!-- Modal Biên Lai Giao Dịch -->
+<div class="modal" id="receiptModal">
+    <div class="modal-content" style="border-color: var(--green); box-shadow: 0 0 25px rgba(0,255,102,0.3);">
+        <div style="color: var(--green); font-weight: bold; font-size: 16px; margin-bottom: 15px; text-transform: uppercase;">✅ BIÊN LAI CHUYỂN TIỀN</div>
+        
+        <div class="receipt-row">
+            <span class="receipt-label">Người nhận:</span>
+            <span class="receipt-val" id="rcptName">------</span>
+        </div>
+        <div class="receipt-row">
+            <span class="receipt-label">STK nhận:</span>
+            <span class="receipt-val" id="rcptStk">------</span>
+        </div>
+        <div class="receipt-row">
+            <span class="receipt-label">Số tiền gửi:</span>
+            <span class="receipt-val" id="rcptAmount" style="color: var(--yellow);">0 đ</span>
+        </div>
+        <div class="receipt-row">
+            <span class="receipt-label">Mã chuyển (6 số):</span>
+            <span class="receipt-val" id="rcptCode" style="color: var(--cyan);">------</span>
+        </div>
+        <div class="receipt-row">
+            <span class="receipt-label">STK đã gửi:</span>
+            <span class="receipt-val" id="rcptSenderStk">------</span>
+        </div>
+        <div class="receipt-row" style="border-bottom: none;">
+            <span class="receipt-label">Thời gian:</span>
+            <span class="receipt-val" id="rcptTime">------</span>
+        </div>
+
+        <button class="btn" style="background: var(--cyan); color: #000; margin-top: 15px;" onclick="closeReceiptModal()">HOÀN TẤT</button>
+    </div>
+</div>
+
 <script>
     const DB_URL = "https://truongbakhi-18741-default-rtdb.asia-southeast1.firebasedatabase.app";
 
@@ -212,7 +253,6 @@
                     body: JSON.stringify(username)
                 });
 
-                // Tự động khởi tạo nhánh công việc mẫu trên Firebase nếu chưa có
                 const taskCheck = await fetch(`${DB_URL}/nkpay_tasks.json`);
                 const taskData = await taskCheck.json();
                 if (!taskData) {
@@ -289,7 +329,6 @@
             const res = await fetch(`${DB_URL}/nkpay_tasks.json`);
             let tasksObj = await res.json();
 
-            // Nếu trên Firebase chưa có nhánh nkpay_tasks, tự động tạo mẫu luôn
             if (!tasksObj) {
                 const defaultTasks = {
                     task1: {
@@ -387,6 +426,10 @@
         document.getElementById('qrModal').style.display = 'none';
     }
 
+    function closeReceiptModal() {
+        document.getElementById('receiptModal').style.display = 'none';
+    }
+
     function switchTab(e, tabId) {
         document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -465,12 +508,15 @@
             const targetRes = await fetch(`${DB_URL}/nkpay_accounts/${targetUsername}.json`);
             const targetData = await targetRes.json();
 
+            // Tạo mã chuyển 6 số ngẫu nhiên
+            const transferCode = Math.floor(100000 + Math.random() * 900000).toString();
+
             const now = new Date();
-            const timeStr = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')} - ${now.getDate()}/${now.getMonth()+1}`;
+            const timeStr = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')} - ${now.getDate()}/${now.getMonth()+1}/${now.getFullYear()}`;
 
             const newMyBalance = myData.balance - amount;
             const myHistory = myData.history ? (Array.isArray(myData.history) ? myData.history : Object.values(myData.history)) : [];
-            myHistory.push({ type: 'OUT', amount, note: `Chuyển tới ${targetStk}: ${note}`, time: timeStr });
+            myHistory.push({ type: 'OUT', amount, note: `Chuyển tới ${targetStk} [Mã: ${transferCode}]: ${note}`, time: timeStr });
 
             await fetch(`${DB_URL}/nkpay_accounts/${currentUser}.json`, {
                 method: 'PATCH',
@@ -479,19 +525,30 @@
 
             const newTargetBalance = (targetData.balance || 0) + amount;
             const targetHistory = targetData.history ? (Array.isArray(targetData.history) ? targetData.history : Object.values(targetData.history)) : [];
-            targetHistory.push({ type: 'IN', amount, note: `Nhận từ ${myData.stk}: ${note}`, time: timeStr });
+            targetHistory.push({ type: 'IN', amount, note: `Nhận từ ${myData.stk} [Mã: ${transferCode}]: ${note}`, time: timeStr });
 
             await fetch(`${DB_URL}/nkpay_accounts/${targetUsername}.json`, {
                 method: 'PATCH',
                 body: JSON.stringify({ balance: newTargetBalance, history: targetHistory })
             });
 
+            // Gán dữ liệu vào Modal Biên Lai
+            document.getElementById('rcptName').textContent = targetData.username.toUpperCase();
+            document.getElementById('rcptStk').textContent = targetStk;
+            document.getElementById('rcptAmount').textContent = formatMoney(amount) + " đ";
+            document.getElementById('rcptCode').textContent = transferCode;
+            document.getElementById('rcptSenderStk').textContent = myData.stk;
+            document.getElementById('rcptTime').textContent = timeStr;
+
+            // Hiển thị Popup Biên Lai lên
+            document.getElementById('receiptModal').style.display = 'flex';
+
+            // Reset ô nhập liệu
             document.getElementById('targetStk').value = '';
             document.getElementById('sendAmount').value = '';
             document.getElementById('sendNote').value = '';
 
             await syncWallet();
-            alert(`🎉 Chuyển thành công ${formatMoney(amount)}đ tới STK ${targetStk}!`);
         } catch (err) {
             alert("❌ Lỗi kết nối máy chủ!");
         }
