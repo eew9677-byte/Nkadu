@@ -50,7 +50,8 @@
             color: var(--yellow); padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: bold; cursor: pointer;
         }
         .balance { font-size: 28px; color: var(--yellow); font-weight: bold; text-shadow: 0 0 10px var(--yellow); margin: 6px 0; }
-        .wallet-info { display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; }
+        .wallet-info { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #94a3b8; gap: 8px; flex-wrap: wrap; }
+        .sync-btn { background: rgba(0,240,255,0.12); border: 1px solid var(--cyan); color: var(--cyan); padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: bold; cursor: pointer; }
 
         .nav-tabs { display: flex; gap: 4px; margin-bottom: 15px; overflow-x: auto; padding-bottom: 5px; }
         .tab-btn { background: #0b1325; border: 1px solid var(--cyan); color: var(--cyan); padding: 8px 6px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: bold; white-space: nowrap; flex: 1; text-align: center; }
@@ -97,7 +98,7 @@
         <input type="text" id="authUsername" class="input-box" placeholder="Nhập tên tài khoản..." onkeydown="blockSpace(event)">
         <input type="password" id="authPassword" class="input-box" placeholder="Nhập mật khẩu..." onkeydown="blockSpace(event)">
         
-        <button class="btn btn-blue" style="background: var(--cyan); margin-bottom: 8px;" onclick="handleAuth('login')">🔑 ĐĂNG NHẬP</button>
+        <button class="btn" style="background: var(--cyan); margin-bottom: 8px;" onclick="handleAuth('login')">🔑 ĐĂNG NHẬP</button>
         <button class="btn" onclick="handleAuth('register')">📝 ĐĂNG KÝ TÀI KHOẢN MỚI</button>
         <div id="authMsg" style="font-size: 12px; color: var(--pink); text-align: center; margin-top: 10px; font-weight: bold;"></div>
     </div>
@@ -126,8 +127,8 @@
 
             <div class="balance"><span id="balanceDisplay">0</span> đ</div>
             <div class="wallet-info">
-                <span id="dbStatus">🟡 Đang đồng bộ Firebase...</span>
-                <span>Lightweight Firebase</span>
+                <span id="dbStatus">🟡 Khởi tạo...</span>
+                <button class="sync-btn" onclick="syncWallet()">🔄 Đồng bộ lại</button>
             </div>
         </div>
 
@@ -170,8 +171,7 @@
             <button class="btn" style="background: var(--cyan); color: #000;" onclick="lookupStkInfo()">TRA CỨU NGAY</button>
             <div id="lookupResultBox" style="margin-top: 12px; padding: 12px; background: rgba(0,240,255,0.08); border: 1px solid var(--cyan); border-radius: 8px; display: none; font-size: 12px; line-height: 1.6;">
                 • STK: <b id="resStk" style="color: var(--yellow);">------</b><br>
-                • Chủ tài khoản: <b id="resName" style="color: var(--green);">------</b><br>
-                <span id="resActiveWrap" style="display: none;">• Đã hoạt động: <b id="resActiveTime" style="color: var(--cyan);">------</b></span>
+                • Chủ tài khoản: <b id="resName" style="color: var(--green);">------</b>
             </div>
 
             <div style="margin-top: 14px; border-top: 1px solid rgba(0,240,255,0.2); padding-top: 10px;">
@@ -256,6 +256,28 @@
     const DB_URL = "https://truongbakhi-18741-default-rtdb.asia-southeast1.firebasedatabase.app";
     const badWords = ["dcm", "vcl", "cc", "cl", "vl", "lon", "cac", "deo", "dit", "loz", "cặc", "lồn", "đụ", "địt", "đéo", "cẹc", "ml", "đm"];
 
+    function setStatus(text, color = '#94a3b8') {
+        const el = document.getElementById('dbStatus');
+        if (el) {
+            el.textContent = text;
+            el.style.color = color;
+        }
+    }
+
+    function dbFetch(path, options = {}) {
+        const sep = path.includes('?') ? '&' : '?';
+        const url = `${DB_URL}${path}${sep}_t=${Date.now()}`;
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        let timer = null;
+        if (controller) {
+            timer = setTimeout(() => controller.abort(), 5000);
+        }
+        return fetch(url, controller ? { ...options, signal: controller.signal } : options)
+            .finally(() => {
+                if (timer) clearTimeout(timer);
+            });
+    }
+
     function blockSpace(e) { if (e.key === " ") { e.preventDefault(); alert("⚠️ Không được đặt dấu cách trong tài khoản hoặc mật khẩu!"); } }
     function checkBadWords(text) {
         const lower = text.toLowerCase();
@@ -265,9 +287,9 @@
 
     async function initDatabaseStructure() {
         try {
-            const codeCheck = await fetch(`${DB_URL}/nkpay_codes.json`);
+            const codeCheck = await dbFetch(`/nkpay_codes.json`);
             if (codeCheck.ok && !(await codeCheck.json())) {
-                await fetch(`${DB_URL}/nkpay_codes.json`, {
+                await dbFetch(`/nkpay_codes.json`, {
                     method: 'PUT',
                     body: JSON.stringify({
                         "NK2026": { reward: 50000, limit: 10 }
@@ -275,9 +297,9 @@
                 });
             }
 
-            const notiCheck = await fetch(`${DB_URL}/system_announcement.json`);
+            const notiCheck = await dbFetch(`/system_announcement.json`);
             if (notiCheck.ok && !(await notiCheck.json())) {
-                await fetch(`${DB_URL}/system_announcement.json`, {
+                await dbFetch(`/system_announcement.json`, {
                     method: 'PUT',
                     body: JSON.stringify({
                         message: "Chào mừng bạn đến với hệ thống ví điện tử NKPay!"
@@ -287,12 +309,71 @@
         } catch (err) {}
     }
 
-    let currentUser = localStorage.getItem('nkpay_logged_user');
-    if (currentUser) {
+    let currentUser = "";
+    let myData = {};
+    let currentLookupName = "";
+    let revealedDeleteStk = null;
+
+    function bootApp() {
+        try {
+            currentUser = (localStorage.getItem('nkpay_logged_user') || "").trim();
+        } catch (e) {
+            currentUser = "";
+        }
+
+        if (!currentUser) {
+            document.getElementById('authScreen').style.display = 'block';
+            document.getElementById('mainApp').style.display = 'none';
+            return;
+        }
+
         document.getElementById('authScreen').style.display = 'none';
         document.getElementById('mainApp').style.display = 'block';
         document.getElementById('userDisplay').textContent = currentUser;
         initApp();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootApp);
+    } else {
+        bootApp();
+    }
+
+    async function findAccountByUsername(inputUsername) {
+        const cleanName = inputUsername.trim();
+        try {
+            const directRes = await dbFetch(`/nkpay_accounts/${encodeURIComponent(cleanName)}.json`);
+            if (!directRes.ok) {
+                return { errorText: `HTTP ${directRes.status}` };
+            }
+            const directData = await directRes.json();
+            if (directData && typeof directData === 'object') {
+                return { key: cleanName, data: directData };
+            }
+
+            const allRes = await dbFetch(`/nkpay_accounts.json`);
+            if (!allRes.ok) {
+                return { errorText: `HTTP ${allRes.status}` };
+            }
+            const allAccs = await allRes.json();
+            if (allAccs && typeof allAccs === 'object') {
+                const lowerTarget = cleanName.toLowerCase();
+                for (const key of Object.keys(allAccs)) {
+                    const item = allAccs[key];
+                    if (!item || typeof item !== 'object') continue;
+                    const itemName = String(item.username || key).trim().toLowerCase();
+                    if (key.trim().toLowerCase() === lowerTarget || itemName === lowerTarget) {
+                        return { key, data: item };
+                    }
+                }
+            }
+            return { key: null, data: null };
+        } catch (err) {
+            if (err && err.name === 'AbortError') {
+                return { errorText: "Timeout 5s (Firebase không phản hồi)" };
+            }
+            return { errorText: err && err.message ? err.message : "FetchFailed" };
+        }
     }
 
     async function handleAuth(type) {
@@ -305,50 +386,51 @@
         if (checkBadWords(username) || checkBadWords(password)) { msg.textContent = "❌ Phát hiện từ ngữ nhạy cảm!"; return; }
 
         try {
-            const res = await fetch(`${DB_URL}/nkpay_accounts/${username}.json`);
-            if (!res.ok) {
-                msg.textContent = `❌ Lỗi Firebase (${res.status})! Kiểm tra lại Rules.`;
+            const found = await findAccountByUsername(username);
+            if (found.errorText) {
+                msg.textContent = `❌ Lỗi DB: ${found.errorText}`;
                 return;
             }
-            const userData = await res.json();
 
             if (type === 'register') {
-                if (userData) { msg.textContent = "❌ Tài khoản đã tồn tại!"; return; }
+                if (found.data) { msg.textContent = "❌ Tài khoản đã tồn tại!"; return; }
                 const stk = Math.floor(100000 + Math.random() * 900000).toString();
                 const newAccount = { username, password, stk, createdAt: Date.now(), balance: 0, history: [], completedTasks: {}, usedCodes: {} };
 
-                await fetch(`${DB_URL}/nkpay_accounts/${username}.json`, { method: 'PUT', body: JSON.stringify(newAccount) });
-                await fetch(`${DB_URL}/nkpay_stk_map/${stk}.json`, { method: 'PUT', body: JSON.stringify(username) });
+                await dbFetch(`/nkpay_accounts/${encodeURIComponent(username)}.json`, { method: 'PUT', body: JSON.stringify(newAccount) });
+                await dbFetch(`/nkpay_stk_map/${stk}.json`, { method: 'PUT', body: JSON.stringify(username) });
 
                 localStorage.setItem('nkpay_logged_user', username);
                 location.reload();
             } else {
-                if (!userData) { msg.textContent = "❌ Tài khoản không tồn tại!"; return; }
-                if (userData.password !== password) { msg.textContent = "❌ Mật khẩu không chính xác!"; return; }
-                localStorage.setItem('nkpay_logged_user', username);
+                if (!found.data) { msg.textContent = "❌ Tài khoản không tồn tại!"; return; }
+                if (String(found.data.password) !== password) { msg.textContent = "❌ Mật khẩu không chính xác!"; return; }
+                localStorage.setItem('nkpay_logged_user', found.key);
                 location.reload();
             }
         } catch (err) { msg.textContent = "❌ Lỗi kết nối cơ sở dữ liệu!"; }
     }
 
-    function logout() { localStorage.removeItem('nkpay_logged_user'); location.reload(); }
-
-    let myData = {};
-    let currentLookupName = "";
-    let revealedDeleteStk = null;
-    let activeLookupTimer = null;
+    function logout() {
+        try { localStorage.removeItem('nkpay_logged_user'); } catch (e) {}
+        location.reload();
+    }
 
     async function initApp() {
-        renderBeneficiaries();
-        renderStkSearchHistory();
-        loadLocalAvatar();
-        await Promise.all([
-            syncWallet(),
-            syncUserNetworkIP(),
-            loadTasks(),
-            initDatabaseStructure()
-        ]);
-        setInterval(syncWallet, 5000);
+        try {
+            renderBeneficiaries();
+            renderStkSearchHistory();
+            loadLocalAvatar();
+
+            await syncWallet();
+            loadTasks();
+            initDatabaseStructure();
+            syncUserNetworkIP();
+
+            setInterval(syncWallet, 5000);
+        } catch (err) {
+            setStatus(`🔴 Lỗi init: ${err && err.message ? err.message : "Unknown"}`, 'var(--pink)');
+        }
     }
 
     async function syncUserNetworkIP() {
@@ -363,7 +445,7 @@
             const now = new Date();
             const timeStr = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')} - ${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}`;
 
-            await fetch(`${DB_URL}/nkpay_accounts/${currentUser}.json`, {
+            await dbFetch(`/nkpay_accounts/${encodeURIComponent(currentUser)}.json`, {
                 method: "PATCH",
                 body: JSON.stringify({
                     lastIp: currentIp,
@@ -371,7 +453,7 @@
                 })
             });
 
-            const histRes = await fetch(`${DB_URL}/nkpay_accounts/${currentUser}/ipHistory.json`);
+            const histRes = await dbFetch(`/nkpay_accounts/${encodeURIComponent(currentUser)}/ipHistory.json`);
             if (!histRes.ok) return;
             const histData = await histRes.json();
             const list = Array.isArray(histData) ? histData : (histData ? Object.values(histData) : []);
@@ -380,7 +462,7 @@
             if (!lastEntry || lastEntry.ip !== currentIp) {
                 list.push({ ip: currentIp, time: timeStr });
                 const trimmedList = list.slice(-20);
-                await fetch(`${DB_URL}/nkpay_accounts/${currentUser}/ipHistory.json`, {
+                await dbFetch(`/nkpay_accounts/${encodeURIComponent(currentUser)}/ipHistory.json`, {
                     method: "PUT",
                     body: JSON.stringify(trimmedList)
                 });
@@ -389,46 +471,63 @@
     }
 
     async function syncWallet() {
-        const statusEl = document.getElementById('dbStatus');
+        setStatus("🟡 Đang kéo dữ liệu ví...", 'var(--yellow)');
+
         try {
-            const res = await fetch(`${DB_URL}/nkpay_accounts/${currentUser}.json`);
-            if (!res.ok) {
+            const found = await findAccountByUsername(currentUser);
+            if (found.errorText) {
                 document.getElementById('userDisplay').textContent = currentUser;
-                if (statusEl) {
-                    statusEl.textContent = `🔴 Lỗi Firebase (${res.status})`;
-                    statusEl.style.color = 'var(--pink)';
-                }
+                setStatus(`🔴 Lỗi: ${found.errorText}`, 'var(--pink)');
                 return;
             }
 
-            const data = await res.json();
-            if (!data || typeof data !== 'object') {
-                document.getElementById('userDisplay').textContent = `${currentUser} (Không có data DB)`;
+            if (!found.data) {
+                document.getElementById('userDisplay').textContent = currentUser;
                 document.getElementById('stkDisplay').textContent = "------";
                 document.getElementById('balanceDisplay').textContent = "0";
-                if (statusEl) {
-                    statusEl.textContent = "⚠️ Tài khoản chưa có trên DB";
-                    statusEl.style.color = 'var(--yellow)';
-                }
+                setStatus(`⚠️ Không có data cho "${currentUser}"`, 'var(--yellow)');
                 return;
             }
-myData = data;
-            document.getElementById('userDisplay').textContent = myData.username || currentUser;
-            document.getElementById('stkDisplay').textContent = myData.stk || "------";
-            document.getElementById('balanceDisplay').textContent = formatMoney(myData.balance || 0);
 
-            if (statusEl) {
-                statusEl.textContent = "🟢 Đã kết nối truongbakhi";
-                statusEl.style.color = '#94a3b8';
+            if (found.key && found.key !== currentUser) {
+                currentUser = found.key;
+                localStorage.setItem('nkpay_logged_user', currentUser);
             }
 
+            myData = found.data;
+            let patchFields = {};
+
+            if (!myData.username) {
+                myData.username = currentUser;
+                patchFields.username = currentUser;
+            }
+
+            if (!myData.stk || !/^\d{6}$/.test(String(myData.stk))) {
+                const newStk = Math.floor(100000 + Math.random() * 900000).toString();
+                myData.stk = newStk;
+                patchFields.stk = newStk;
+                await dbFetch(`/nkpay_stk_map/${newStk}.json`, {
+                    method: 'PUT',
+                    body: JSON.stringify(currentUser)
+                });
+            }
+
+            if (Object.keys(patchFields).length > 0) {
+                await dbFetch(`/nkpay_accounts/${encodeURIComponent(currentUser)}.json`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(patchFields)
+                });
+            }
+
+            document.getElementById('userDisplay').textContent = myData.username;
+            document.getElementById('stkDisplay').textContent = myData.stk;
+            document.getElementById('balanceDisplay').textContent = formatMoney(myData.balance || 0);
+
+            setStatus("🟢 Đã kết nối truongbakhi", '#94a3b8');
             renderHistory(myData.history || []);
         } catch (err) {
             document.getElementById('userDisplay').textContent = currentUser;
-            if (statusEl) {
-                statusEl.textContent = "🔴 Lỗi kết nối mạng/DB";
-                statusEl.style.color = 'var(--pink)';
-            }
+            setStatus(`🔴 Lỗi: ${err && err.message ? err.message : "Network"}`, 'var(--pink)');
         }
     }
 
@@ -456,7 +555,7 @@ myData = data;
 
     async function fetchAndShowAnnouncement() {
         try {
-            const res = await fetch(`${DB_URL}/system_announcement/message.json`);
+            const res = await dbFetch(`/system_announcement/message.json`);
             const msg = await res.json();
             document.getElementById('announcementText').textContent = msg || "Chưa có thông báo nào từ hệ thống!";
             document.getElementById('announcementModal').style.display = 'flex';
@@ -472,7 +571,7 @@ myData = data;
         if (!codeInput) { alert("⚠️ Vui lòng nhập mã code!"); return; }
 
         try {
-            const codeRes = await fetch(`${DB_URL}/nkpay_codes/${codeInput}.json`);
+            const codeRes = await dbFetch(`/nkpay_codes/${encodeURIComponent(codeInput)}.json`);
             const codeData = await codeRes.json();
 
             if (!codeData || codeData.reward === undefined) {
@@ -486,7 +585,7 @@ myData = data;
                 return;
             }
 
-            const usesRes = await fetch(`${DB_URL}/nkpay_code_uses/${codeInput}.json`);
+            const usesRes = await dbFetch(`/nkpay_code_uses/${encodeURIComponent(codeInput)}.json`);
             let currentUses = (await usesRes.json()) || 0;
 
             if (codeData.limit !== undefined && currentUses >= codeData.limit) {
@@ -503,7 +602,7 @@ myData = data;
             history.push({ type: 'IN', amount: rewardAmount, note: `Nhập Giftcode: [${codeInput}]`, time: timeStr });
             usedCodes[codeInput] = true;
 
-            await fetch(`${DB_URL}/nkpay_accounts/${currentUser}.json`, {
+            await dbFetch(`/nkpay_accounts/${encodeURIComponent(currentUser)}.json`, {
                 method: 'PATCH',
                 body: JSON.stringify({
                     balance: newBalance,
@@ -512,7 +611,7 @@ myData = data;
                 })
             });
 
-            await fetch(`${DB_URL}/nkpay_code_uses/${codeInput}.json`, {
+            await dbFetch(`/nkpay_code_uses/${encodeURIComponent(codeInput)}.json`, {
                 method: 'PUT',
                 body: JSON.stringify(currentUses + 1)
             });
@@ -546,10 +645,10 @@ myData = data;
         if (stk.length !== 6) { box.style.display = 'none'; return; }
 
         try {
-            const mapRes = await fetch(`${DB_URL}/nkpay_stk_map/${stk}.json`);
+            const mapRes = await dbFetch(`/nkpay_stk_map/${stk}.json`);
             const targetUsername = await mapRes.json();
             if (targetUsername) {
-                currentLookupName = targetUsername.toUpperCase();
+                currentLookupName = String(targetUsername).toUpperCase();
                 nameEl.textContent = currentLookupName;
                 box.style.display = 'flex';
             } else {
@@ -645,15 +744,6 @@ myData = data;
         });
     }
 
-    function formatActiveDuration(createdAtMs) {
-        const diffSec = Math.max(0, Math.floor((Date.now() - Number(createdAtMs)) / 1000));
-        const days = Math.floor(diffSec / 86400);
-        const hours = Math.floor((diffSec % 86400) / 3600);
-        const minutes = Math.floor((diffSec % 3600) / 60);
-        const seconds = diffSec % 60;
-        return `${days} ngày ${hours} giờ ${minutes} phút ${seconds} giây`;
-    }
-
     function saveStkSearchHistory(stk, ownerName) {
         const key = 'nkpay_stk_search_hist_' + (currentUser || 'guest');
         let list = JSON.parse(localStorage.getItem(key) || "[]");
@@ -691,23 +781,15 @@ myData = data;
     async function lookupStkInfo() {
         const stk = document.getElementById('searchStkInput').value.trim();
         const resBox = document.getElementById('lookupResultBox');
-        const activeWrap = document.getElementById('resActiveWrap');
-        const activeEl = document.getElementById('resActiveTime');
-
-        if (activeLookupTimer) {
-            clearInterval(activeLookupTimer);
-            activeLookupTimer = null;
-        }
 
         if (!/^\d{6}$/.test(stk)) { alert("⚠️ Vui lòng nhập đúng 6 chữ số STK!"); return; }
 
         resBox.style.display = 'block';
-        activeWrap.style.display = 'none';
         document.getElementById('resStk').textContent = stk;
         document.getElementById('resName').textContent = "Đang tìm kiếm...";
 
         try {
-            const mapRes = await fetch(`${DB_URL}/nkpay_stk_map/${stk}.json`);
+            const mapRes = await dbFetch(`/nkpay_stk_map/${stk}.json`);
             if (!mapRes.ok) {
                 document.getElementById('resName').textContent = `Lỗi Firebase (${mapRes.status})!`;
                 return;
@@ -716,11 +798,10 @@ myData = data;
 
             if (!targetUsername) {
                 document.getElementById('resName').textContent = "Không tồn tại STK này!";
-                activeWrap.style.display = 'none';
                 return;
             }
 
-            const accRes = await fetch(`${DB_URL}/nkpay_accounts/${targetUsername}.json`);
+            const accRes = await dbFetch(`/nkpay_accounts/${encodeURIComponent(targetUsername)}.json`);
             if (!accRes.ok) {
                 document.getElementById('resName').textContent = `Lỗi Firebase (${accRes.status})!`;
                 return;
@@ -729,37 +810,22 @@ myData = data;
 
             if (!targetAcc) {
                 document.getElementById('resName').innerHTML = `<span style="color: var(--pink);">TÀI KHOẢN KHÔNG CÒN!</span>`;
-                activeWrap.style.display = 'none';
                 return;
             }
 
-            const upperName = (targetAcc.username || targetUsername).toUpperCase();
+            const upperName = String(targetAcc.username || targetUsername).toUpperCase();
             document.getElementById('resName').textContent = upperName;
-
-            if (targetAcc.createdAt) {
-                const createdAtMs = Number(targetAcc.createdAt);
-                const renderLiveDuration = () => {
-                    activeEl.textContent = formatActiveDuration(createdAtMs);
-                };
-                renderLiveDuration();
-                activeWrap.style.display = 'inline';
-                activeLookupTimer = setInterval(renderLiveDuration, 1000);
-            } else {
-                activeEl.textContent = "Chưa có dữ liệu mốc tạo";
-                activeWrap.style.display = 'inline';
-            }
 
             saveStkSearchHistory(stk, upperName);
         } catch (err) {
             document.getElementById('resName').textContent = "Lỗi kết nối!";
-            activeWrap.style.display = 'none';
         }
     }
 
     async function loadTasks() {
         const container = document.getElementById('taskListContainer');
         try {
-            const res = await fetch(`${DB_URL}/nkpay_tasks.json`);
+            const res = await dbFetch(`/nkpay_tasks.json`);
             if (!res.ok) {
                 container.innerHTML = `<div style="text-align: center; font-size: 12px; color: var(--pink);">Lỗi tải việc làm (${res.status})</div>`;
                 return;
@@ -800,7 +866,7 @@ myData = data;
             }
 
             if (updated) {
-                await fetch(`${DB_URL}/nkpay_tasks.json`, { method: 'PUT', body: JSON.stringify(tasksObj) });
+                await dbFetch(`/nkpay_tasks.json`, { method: 'PUT', body: JSON.stringify(tasksObj) });
             }
 
             const completedTasks = myData.completedTasks || {};
@@ -864,7 +930,7 @@ myData = data;
         history.push({ type: 'IN', amount: totalMoney, note: `Làm việc: ${taskName}`, time: timeStr });
         completedTasks[taskId] = true;
 
-        await fetch(`${DB_URL}/nkpay_accounts/${currentUser}.json`, {
+        await dbFetch(`/nkpay_accounts/${encodeURIComponent(currentUser)}.json`, {
             method: 'PATCH',
             body: JSON.stringify({ balance: newBalance, history: history, completedTasks: completedTasks })
         });
@@ -939,7 +1005,7 @@ myData = data;
         if (!check) return;
 
         try {
-            await fetch(`${DB_URL}/nkpay_accounts/${currentUser}.json`, {
+            await dbFetch(`/nkpay_accounts/${encodeURIComponent(currentUser)}.json`, {
                 method: 'PATCH',
                 body: JSON.stringify({ history: [] })
             });
@@ -964,12 +1030,13 @@ myData = data;
         btn.textContent = "⏳ ĐANG XỬ LÝ...";
 
         try {
-            const mapRes = await fetch(`${DB_URL}/nkpay_stk_map/${targetStk}.json`);
+            const mapRes = await dbFetch(`/nkpay_stk_map/${targetStk}.json`);
             const targetUsername = await mapRes.json();
             if (!targetUsername) { alert("❌ Không tìm thấy STK " + targetStk + "!"); btn.disabled = false; btn.textContent = "🚀 XÁC NHẬN CHUYỂN TIỀN"; return; }
 
-            const targetRes = await fetch(`${DB_URL}/nkpay_accounts/${targetUsername}.json`);
+            const targetRes = await dbFetch(`/nkpay_accounts/${encodeURIComponent(targetUsername)}.json`);
             const targetData = await targetRes.json();
+            if (!targetData) { alert("❌ Tài khoản người nhận không tồn tại!"); btn.disabled = false; btn.textContent = "🚀 XÁC NHẬN CHUYỂN TIỀN"; return; }
 
             let transferCode = "";
             for(let i=0; i<12; i++) { transferCode += Math.floor(Math.random() * 10); }
@@ -981,17 +1048,17 @@ myData = data;
             const myHistory = myData.history ? (Array.isArray(myData.history) ? myData.history : Object.values(myData.history)) : [];
             myHistory.push({ type: 'OUT', amount, note: `Chuyển tới ${targetStk} [Mã: ${transferCode}]: ${note}`, time: timeStr });
 
-            await fetch(`${DB_URL}/nkpay_accounts/${currentUser}.json`, { method: 'PATCH', body: JSON.stringify({ balance: newMyBalance, history: myHistory }) });
+            await dbFetch(`/nkpay_accounts/${encodeURIComponent(currentUser)}.json`, { method: 'PATCH', body: JSON.stringify({ balance: newMyBalance, history: myHistory }) });
 
             const newTargetBalance = (targetData.balance || 0) + amount;
             const targetHistory = targetData.history ? (Array.isArray(targetData.history) ? targetData.history : Object.values(targetData.history)) : [];
             targetHistory.push({ type: 'IN', amount, note: `Nhận từ ${myData.stk} [Mã: ${transferCode}]: ${note}`, time: timeStr });
 
-            await fetch(`${DB_URL}/nkpay_accounts/${targetUsername}.json`, { method: 'PATCH', body: JSON.stringify({ balance: newTargetBalance, history: targetHistory }) });
+            await dbFetch(`/nkpay_accounts/${encodeURIComponent(targetUsername)}.json`, { method: 'PATCH', body: JSON.stringify({ balance: newTargetBalance, history: targetHistory }) });
 
             document.getElementById('receiptTitle').textContent = "✅ BIÊN LAI CHUYỂN TIỀN";
             document.getElementById('lblType').textContent = "Người nhận:";
-            document.getElementById('rcptName').textContent = targetData.username.toUpperCase() + ` (STK: ${targetStk})`;
+            document.getElementById('rcptName').textContent = String(targetData.username || targetUsername).toUpperCase() + ` (STK: ${targetStk})`;
             document.getElementById('rcptAmount').textContent = formatMoney(amount) + " đ";
             document.getElementById('rcptAmount').style.color = "var(--yellow)";
             document.getElementById('rcptNote').textContent = `Mã: ${transferCode} | Lời nhắn: ${note}`;
