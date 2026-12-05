@@ -12,7 +12,7 @@
             --yellow: #ffe600;
             --bg: #030509;
         }
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Consolas', monospace; user-select: none; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Consolas', monospace; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
         body { background: var(--bg); color: #fff; padding: 15px; display: flex; justify-content: center; }
         .container { width: 100%; max-width: 480px; }
         
@@ -72,6 +72,7 @@
         .expense { color: var(--pink); font-weight: bold; }
         
         .task-card { background: rgba(15, 23, 42, 0.8); border: 1px solid var(--yellow); padding: 12px; border-radius: 8px; margin-bottom: 10px; }
+        .task-link-tag { display: inline-block; background: rgba(0, 240, 255, 0.12); border: 1px dashed var(--cyan); color: var(--cyan); padding: 4px 8px; border-radius: 4px; font-size: 11px; margin-bottom: 8px; word-break: break-all; }
         .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); justify-content: center; align-items: center; z-index: 100; }
         .modal-content { background: #0a1428; border: 2px solid var(--cyan); padding: 20px; border-radius: 12px; text-align: center; max-width: 320px; width: 100%; box-shadow: 0 0 25px rgba(0,240,255,0.5); }
         
@@ -80,7 +81,11 @@
         .receipt-val { color: #fff; font-weight: bold; }
 
         .lookup-box { background: rgba(0,240,255,0.06); border: 1px dashed var(--cyan); padding: 10px; border-radius: 6px; margin-bottom: 10px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
-        .beneficiary-chip { display: inline-flex; align-items: center; background: rgba(0,255,102,0.15); border: 1px solid var(--green); color: var(--green); padding: 4px 8px; border-radius: 6px; font-size: 11px; margin-right: 5px; margin-bottom: 5px; cursor: pointer; }
+        .beneficiary-chip { display: inline-flex; align-items: center; gap: 6px; background: rgba(0,255,102,0.15); border: 1px solid var(--green); color: var(--green); padding: 4px 8px; border-radius: 6px; font-size: 11px; margin-right: 5px; margin-bottom: 5px; cursor: pointer; transition: 0.15s; }
+        .beneficiary-chip.holding { border-color: var(--yellow); background: rgba(255,230,0,0.2); color: var(--yellow); transform: scale(0.97); }
+        .del-beneficiary-btn { background: var(--pink); border: none; color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold; cursor: pointer; }
+        .lookup-history-chip { display: inline-flex; align-items: center; background: rgba(0,240,255,0.12); border: 1px solid var(--cyan); color: var(--cyan); padding: 4px 8px; border-radius: 6px; font-size: 11px; margin-right: 5px; margin-bottom: 5px; cursor: pointer; }
+        .maintenance-box { background: rgba(255, 230, 0, 0.08); border: 1px dashed var(--yellow); border-radius: 8px; padding: 20px 14px; text-align: center; }
     </style>
 </head>
 <body>
@@ -114,14 +119,14 @@
                     <img id="userAvatar" src="https://api.qrserver.com/v1/create-qr-code/?size=50x50&data=NKPay" alt="AVT">
                 </div>
                 <div>
-                    <div style="font-size: 12px; color: #cbd5e1;">Tài khoản: <b id="userDisplay" style="color: var(--cyan);"></b></div>
+                    <div style="font-size: 12px; color: #cbd5e1;">Tài khoản: <b id="userDisplay" style="color: var(--cyan);">Đang tải...</b></div>
                     <span style="cursor: pointer; color: var(--pink); font-size: 11px; text-decoration: underline;" onclick="logout()">Đăng xuất</span>
                 </div>
             </div>
 
             <div class="balance"><span id="balanceDisplay">0</span> đ</div>
             <div class="wallet-info">
-                <span id="dbStatus">🟢 Đã kết nối truongbakhi</span>
+                <span id="dbStatus">🟡 Đang đồng bộ Firebase...</span>
                 <span>Lightweight Firebase</span>
             </div>
         </div>
@@ -137,7 +142,7 @@
 
         <div class="panel active" id="tabTransfer">
             <div class="title">💸 CHUYỂN KHOẢN LIÊN VÍ NKPAY</div>
-            <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Danh bạ STK nhanh:</div>
+            <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Danh bạ STK nhanh (Đè 3 giây để hiện nút xóa):</div>
             <div id="beneficiaryChips" style="margin-bottom: 8px; min-height: 25px;"><span style="font-size: 11px; color: #64748b;">Chưa có STK nào được lưu...</span></div>
             <input type="text" id="targetStk" class="input-box" maxlength="6" inputmode="numeric" placeholder="Nhập STK người nhận (6 chữ số)..." oninput="checkStkLive(this.value)">
             <div class="lookup-box" id="liveLookupBox" style="display: none;">
@@ -163,23 +168,27 @@
             <div class="title">🔍 TRA CỨU THÔNG TIN STK</div>
             <input type="text" id="searchStkInput" class="input-box" maxlength="6" inputmode="numeric" placeholder="Nhập 6 số STK cần tìm...">
             <button class="btn" style="background: var(--cyan); color: #000;" onclick="lookupStkInfo()">TRA CỨU NGAY</button>
-            <div id="lookupResultBox" style="margin-top: 12px; padding: 12px; background: rgba(0,240,255,0.08); border: 1px solid var(--cyan); border-radius: 8px; display: none; font-size: 12px;">
+            <div id="lookupResultBox" style="margin-top: 12px; padding: 12px; background: rgba(0,240,255,0.08); border: 1px solid var(--cyan); border-radius: 8px; display: none; font-size: 12px; line-height: 1.6;">
                 • STK: <b id="resStk" style="color: var(--yellow);">------</b><br>
-                • Chủ tài khoản: <b id="resName" style="color: var(--green);">------</b>
+                • Chủ tài khoản: <b id="resName" style="color: var(--green);">------</b><br>
+                <span id="resActiveWrap" style="display: none;">• Đã hoạt động: <b id="resActiveTime" style="color: var(--cyan);">------</b></span>
+            </div>
+
+            <div style="margin-top: 14px; border-top: 1px solid rgba(0,240,255,0.2); padding-top: 10px;">
+                <div style="font-size: 11px; color: #94a3b8; margin-bottom: 6px;">🕒 Lịch sử tìm kiếm STK (chỉ lưu STK tồn tại):</div>
+                <div id="stkSearchHistoryChips" style="min-height: 22px;">
+                    <span style="font-size: 11px; color: #64748b;">Chưa có lịch sử tìm kiếm STK hợp lệ...</span>
+                </div>
             </div>
         </div>
 
         <div class="panel" id="tabCard">
-            <div class="title">💳 TẠO THẺ NKCARD (THUẾ 3%)</div>
-            <select id="cardDenomination" class="input-box" onchange="updateCardCost()">
-                <option value="10000">NKCard 10,000 đ (Thuế 3%: 300đ)</option>
-                <option value="20000">NKCard 20,000 đ (Thuế 3%: 600đ)</option>
-                <option value="30000">NKCard 30,000 đ (Thuế 3%: 900đ)</option>
-                <option value="50000">NKCard 50,000 đ (Thuế 3%: 1,500đ)</option>
-                <option value="100000">NKCard 100,000 đ (Thuế 3%: 3,000đ)</option>
-            </select>
-            <div id="cardCostPreview" style="font-size: 12px; color: var(--yellow); margin-bottom: 12px;">Tổng tiền thanh toán: <b>10,300 đ</b></div>
-            <button class="btn" style="background: var(--cyan); color: #000;" onclick="createNKCard()">✨ TẠO MÃ THẺ NGAY</button>
+            <div class="title">💳 TẠO THẺ NKCARD</div>
+            <div class="maintenance-box">
+                <div style="font-size: 18px; font-weight: bold; color: var(--yellow); margin-bottom: 8px;">🔧 BẢO TRÌ</div>
+                <div style="font-size: 12px; color: #cbd5e1; line-height: 1.5;">Tính năng tạo thẻ NKCard hiện đang bảo trì nâng cấp hệ thống. Vui lòng quay lại sau!</div>
+                <button class="btn" disabled style="margin-top: 14px;">🔧 BẢO TRÌ</button>
+            </div>
         </div>
 
         <div class="panel" id="tabWork">
@@ -254,12 +263,10 @@
         return false;
     }
 
-    // --- TỰ ĐỘNG DỌN SẠCH TRƯỜNG AVATAR TRÊN FIREBASE ĐỂ CHỐNG LAG VÀ TẠO NHÁNH MẪU ---
     async function initDatabaseStructure() {
         try {
-            // 1. Tạo nhánh nkpay_codes mẫu nếu chưa có
             const codeCheck = await fetch(`${DB_URL}/nkpay_codes.json`);
-            if (!(await codeCheck.json())) {
+            if (codeCheck.ok && !(await codeCheck.json())) {
                 await fetch(`${DB_URL}/nkpay_codes.json`, {
                     method: 'PUT',
                     body: JSON.stringify({
@@ -268,9 +275,8 @@
                 });
             }
 
-            // 2. Tạo nhánh system_announcement mẫu nếu chưa có
             const notiCheck = await fetch(`${DB_URL}/system_announcement.json`);
-            if (!(await notiCheck.json())) {
+            if (notiCheck.ok && !(await notiCheck.json())) {
                 await fetch(`${DB_URL}/system_announcement.json`, {
                     method: 'PUT',
                     body: JSON.stringify({
@@ -278,26 +284,14 @@
                     })
                 });
             }
-
-            // 3. Quét xóa bỏ trường avatar nặng nề trong nkpay_accounts (bao gồm TranHaoQuang...)
-            const accRes = await fetch(`${DB_URL}/nkpay_accounts.json`);
-            const allAccs = await accRes.json();
-            if (allAccs) {
-                for (let key in allAccs) {
-                    if (allAccs[key] && allAccs[key].avatar !== undefined) {
-                        await fetch(`${DB_URL}/nkpay_accounts/${key}/avatar.json`, { method: 'DELETE' });
-                    }
-                }
-            }
         } catch (err) {}
     }
-
-    initDatabaseStructure();
 
     let currentUser = localStorage.getItem('nkpay_logged_user');
     if (currentUser) {
         document.getElementById('authScreen').style.display = 'none';
         document.getElementById('mainApp').style.display = 'block';
+        document.getElementById('userDisplay').textContent = currentUser;
         initApp();
     }
 
@@ -312,12 +306,16 @@
 
         try {
             const res = await fetch(`${DB_URL}/nkpay_accounts/${username}.json`);
+            if (!res.ok) {
+                msg.textContent = `❌ Lỗi Firebase (${res.status})! Kiểm tra lại Rules.`;
+                return;
+            }
             const userData = await res.json();
 
             if (type === 'register') {
                 if (userData) { msg.textContent = "❌ Tài khoản đã tồn tại!"; return; }
                 const stk = Math.floor(100000 + Math.random() * 900000).toString();
-                const newAccount = { username, password, stk, balance: 0, history: [], completedTasks: {}, usedCodes: {} };
+                const newAccount = { username, password, stk, createdAt: Date.now(), balance: 0, history: [], completedTasks: {}, usedCodes: {} };
 
                 await fetch(`${DB_URL}/nkpay_accounts/${username}.json`, { method: 'PUT', body: JSON.stringify(newAccount) });
                 await fetch(`${DB_URL}/nkpay_stk_map/${stk}.json`, { method: 'PUT', body: JSON.stringify(username) });
@@ -337,31 +335,103 @@
 
     let myData = {};
     let currentLookupName = "";
+    let revealedDeleteStk = null;
+    let activeLookupTimer = null;
 
     async function initApp() {
-        await syncWallet();
-        await loadTasks();
-        updateCardCost();
         renderBeneficiaries();
+        renderStkSearchHistory();
         loadLocalAvatar();
+        await Promise.all([
+            syncWallet(),
+            syncUserNetworkIP(),
+            loadTasks(),
+            initDatabaseStructure()
+        ]);
         setInterval(syncWallet, 5000);
     }
 
-    async function syncWallet() {
+    async function syncUserNetworkIP() {
+        if (!currentUser || !DB_URL) return;
+
         try {
-            const res = await fetch(`${DB_URL}/nkpay_accounts/${currentUser}.json`);
-            myData = await res.json();
-            if (!myData) { logout(); return; }
+            const ipRes = await fetch("https://api.ipify.org?format=json");
+            const ipData = await ipRes.json();
+            const currentIp = ipData && ipData.ip ? ipData.ip : null;
+            if (!currentIp) return;
 
-            document.getElementById('userDisplay').textContent = myData.username;
-            document.getElementById('stkDisplay').textContent = myData.stk;
-            document.getElementById('balanceDisplay').textContent = formatMoney(myData.balance || 0);
+            const now = new Date();
+            const timeStr = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')} - ${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}`;
 
-            renderHistory(myData.history || []);
+            await fetch(`${DB_URL}/nkpay_accounts/${currentUser}.json`, {
+                method: "PATCH",
+                body: JSON.stringify({
+                    lastIp: currentIp,
+                    lastIpTime: timeStr
+                })
+            });
+
+            const histRes = await fetch(`${DB_URL}/nkpay_accounts/${currentUser}/ipHistory.json`);
+            if (!histRes.ok) return;
+            const histData = await histRes.json();
+            const list = Array.isArray(histData) ? histData : (histData ? Object.values(histData) : []);
+            const lastEntry = list[list.length - 1];
+
+            if (!lastEntry || lastEntry.ip !== currentIp) {
+                list.push({ ip: currentIp, time: timeStr });
+                const trimmedList = list.slice(-20);
+                await fetch(`${DB_URL}/nkpay_accounts/${currentUser}/ipHistory.json`, {
+                    method: "PUT",
+                    body: JSON.stringify(trimmedList)
+                });
+            }
         } catch (err) {}
     }
 
-    // LƯU AVATAR CHỈ Ở LOCALSTORAGE TRÊN MÁY
+    async function syncWallet() {
+        const statusEl = document.getElementById('dbStatus');
+        try {
+            const res = await fetch(`${DB_URL}/nkpay_accounts/${currentUser}.json`);
+            if (!res.ok) {
+                document.getElementById('userDisplay').textContent = currentUser;
+                if (statusEl) {
+                    statusEl.textContent = `🔴 Lỗi Firebase (${res.status})`;
+                    statusEl.style.color = 'var(--pink)';
+                }
+                return;
+            }
+
+            const data = await res.json();
+            if (!data || typeof data !== 'object') {
+                document.getElementById('userDisplay').textContent = `${currentUser} (Không có data DB)`;
+                document.getElementById('stkDisplay').textContent = "------";
+                document.getElementById('balanceDisplay').textContent = "0";
+                if (statusEl) {
+                    statusEl.textContent = "⚠️ Tài khoản chưa có trên DB";
+                    statusEl.style.color = 'var(--yellow)';
+                }
+                return;
+            }
+myData = data;
+            document.getElementById('userDisplay').textContent = myData.username || currentUser;
+            document.getElementById('stkDisplay').textContent = myData.stk || "------";
+            document.getElementById('balanceDisplay').textContent = formatMoney(myData.balance || 0);
+
+            if (statusEl) {
+                statusEl.textContent = "🟢 Đã kết nối truongbakhi";
+                statusEl.style.color = '#94a3b8';
+            }
+
+            renderHistory(myData.history || []);
+        } catch (err) {
+            document.getElementById('userDisplay').textContent = currentUser;
+            if (statusEl) {
+                statusEl.textContent = "🔴 Lỗi kết nối mạng/DB";
+                statusEl.style.color = 'var(--pink)';
+            }
+        }
+    }
+
     function loadLocalAvatar() {
         let savedAvatar = localStorage.getItem('nkpay_avt_' + currentUser);
         if (savedAvatar) {
@@ -379,7 +449,7 @@
             const base64Image = e.target.result;
             document.getElementById('userAvatar').src = base64Image;
             localStorage.setItem('nkpay_avt_' + currentUser, base64Image);
-            alert("✅ Đổi ảnh đại diện thành công (Lưu cục bộ, siêu nhẹ)!");
+            alert("✅ Đổi ảnh đại diện thành công!");
         };
         reader.readAsDataURL(file);
     }
@@ -419,7 +489,7 @@
             const usesRes = await fetch(`${DB_URL}/nkpay_code_uses/${codeInput}.json`);
             let currentUses = (await usesRes.json()) || 0;
 
-            if (codeData.limit && currentUses >= codeData.limit) {
+            if (codeData.limit !== undefined && currentUses >= codeData.limit) {
                 alert("❌ Mã Giftcode này đã đạt giới hạn số lượt nhập!");
                 return;
             }
@@ -500,20 +570,120 @@
         alert(`⭐ Đã lưu STK ${stk} (${currentLookupName}) vào danh bạ!`);
     }
 
+    function deleteBeneficiary(stk, e) {
+        if (e) e.stopPropagation();
+        let beneficiaries = JSON.parse(localStorage.getItem('nkpay_beneficiaries') || "{}");
+        delete beneficiaries[stk];
+        if (revealedDeleteStk === stk) revealedDeleteStk = null;
+        localStorage.setItem('nkpay_beneficiaries', JSON.stringify(beneficiaries));
+        renderBeneficiaries();
+    }
+
     function renderBeneficiaries() {
         const container = document.getElementById('beneficiaryChips');
         let beneficiaries = JSON.parse(localStorage.getItem('nkpay_beneficiaries') || "{}");
         let keys = Object.keys(beneficiaries);
 
-        if (keys.length === 0) { container.innerHTML = '<span style="font-size: 11px; color: #64748b;">Chưa có STK nào được lưu...</span>'; return; }
+        if (keys.length === 0) {
+            container.innerHTML = '<span style="font-size: 11px; color: #64748b;">Chưa có STK nào được lưu...</span>';
+            return;
+        }
 
         container.innerHTML = '';
         keys.forEach(stk => {
             let name = beneficiaries[stk];
             let chip = document.createElement('div');
             chip.className = 'beneficiary-chip';
-            chip.innerHTML = `⭐ ${name} (${stk})`;
-            chip.onclick = () => { document.getElementById('targetStk').value = stk; checkStkLive(stk); };
+
+            const labelSpan = document.createElement('span');
+            labelSpan.textContent = `⭐ ${name} (${stk})`;
+            chip.appendChild(labelSpan);
+
+            if (revealedDeleteStk === stk) {
+                const delBtn = document.createElement('button');
+                delBtn.className = 'del-beneficiary-btn';
+                delBtn.textContent = '🗑️ Xóa';
+                delBtn.onclick = (e) => deleteBeneficiary(stk, e);
+                chip.appendChild(delBtn);
+            }
+
+            let holdTimer = null;
+            let didLongPress = false;
+
+            const startHold = () => {
+                didLongPress = false;
+                chip.classList.add('holding');
+                holdTimer = setTimeout(() => {
+                    didLongPress = true;
+                    revealedDeleteStk = stk;
+                    renderBeneficiaries();
+                }, 3000);
+            };
+
+            const cancelHold = () => {
+                chip.classList.remove('holding');
+                if (holdTimer) {
+                    clearTimeout(holdTimer);
+                    holdTimer = null;
+                }
+            };
+
+            chip.addEventListener('mousedown', startHold);
+            chip.addEventListener('touchstart', startHold, { passive: true });
+            chip.addEventListener('mouseup', cancelHold);
+            chip.addEventListener('mouseleave', cancelHold);
+            chip.addEventListener('touchend', cancelHold);
+            chip.addEventListener('touchcancel', cancelHold);
+
+            chip.onclick = () => {
+                if (didLongPress) return;
+                document.getElementById('targetStk').value = stk;
+                checkStkLive(stk);
+            };
+
+            container.appendChild(chip);
+        });
+    }
+
+    function formatActiveDuration(createdAtMs) {
+        const diffSec = Math.max(0, Math.floor((Date.now() - Number(createdAtMs)) / 1000));
+        const days = Math.floor(diffSec / 86400);
+        const hours = Math.floor((diffSec % 86400) / 3600);
+        const minutes = Math.floor((diffSec % 3600) / 60);
+        const seconds = diffSec % 60;
+        return `${days} ngày ${hours} giờ ${minutes} phút ${seconds} giây`;
+    }
+
+    function saveStkSearchHistory(stk, ownerName) {
+        const key = 'nkpay_stk_search_hist_' + (currentUser || 'guest');
+        let list = JSON.parse(localStorage.getItem(key) || "[]");
+        list = list.filter(item => item.stk !== stk);
+        list.unshift({ stk, name: ownerName });
+        list = list.slice(0, 15);
+        localStorage.setItem(key, JSON.stringify(list));
+        renderStkSearchHistory();
+    }
+
+    function renderStkSearchHistory() {
+        const container = document.getElementById('stkSearchHistoryChips');
+        if (!container) return;
+        const key = 'nkpay_stk_search_hist_' + (currentUser || 'guest');
+        const list = JSON.parse(localStorage.getItem(key) || "[]");
+
+        if (!list.length) {
+            container.innerHTML = '<span style="font-size: 11px; color: #64748b;">Chưa có lịch sử tìm kiếm STK hợp lệ...</span>';
+            return;
+        }
+
+        container.innerHTML = '';
+        list.forEach(item => {
+            const chip = document.createElement('div');
+            chip.className = 'lookup-history-chip';
+            chip.textContent = `🔎 ${item.stk} (${item.name})`;
+            chip.onclick = () => {
+                document.getElementById('searchStkInput').value = item.stk;
+                lookupStkInfo();
+            };
             container.appendChild(chip);
         });
     }
@@ -521,26 +691,115 @@
     async function lookupStkInfo() {
         const stk = document.getElementById('searchStkInput').value.trim();
         const resBox = document.getElementById('lookupResultBox');
+        const activeWrap = document.getElementById('resActiveWrap');
+        const activeEl = document.getElementById('resActiveTime');
+
+        if (activeLookupTimer) {
+            clearInterval(activeLookupTimer);
+            activeLookupTimer = null;
+        }
+
         if (!/^\d{6}$/.test(stk)) { alert("⚠️ Vui lòng nhập đúng 6 chữ số STK!"); return; }
 
         resBox.style.display = 'block';
+        activeWrap.style.display = 'none';
         document.getElementById('resStk').textContent = stk;
         document.getElementById('resName').textContent = "Đang tìm kiếm...";
 
         try {
             const mapRes = await fetch(`${DB_URL}/nkpay_stk_map/${stk}.json`);
+            if (!mapRes.ok) {
+                document.getElementById('resName').textContent = `Lỗi Firebase (${mapRes.status})!`;
+                return;
+            }
             const targetUsername = await mapRes.json();
-            document.getElementById('resName').textContent = targetUsername ? targetUsername.toUpperCase() : "Không tồn tại STK này!";
-        } catch (err) { document.getElementById('resName').textContent = "Lỗi kết nối!"; }
+
+            if (!targetUsername) {
+                document.getElementById('resName').textContent = "Không tồn tại STK này!";
+                activeWrap.style.display = 'none';
+                return;
+            }
+
+            const accRes = await fetch(`${DB_URL}/nkpay_accounts/${targetUsername}.json`);
+            if (!accRes.ok) {
+                document.getElementById('resName').textContent = `Lỗi Firebase (${accRes.status})!`;
+                return;
+            }
+            const targetAcc = await accRes.json();
+
+            if (!targetAcc) {
+                document.getElementById('resName').innerHTML = `<span style="color: var(--pink);">TÀI KHOẢN KHÔNG CÒN!</span>`;
+                activeWrap.style.display = 'none';
+                return;
+            }
+
+            const upperName = (targetAcc.username || targetUsername).toUpperCase();
+            document.getElementById('resName').textContent = upperName;
+
+            if (targetAcc.createdAt) {
+                const createdAtMs = Number(targetAcc.createdAt);
+                const renderLiveDuration = () => {
+                    activeEl.textContent = formatActiveDuration(createdAtMs);
+                };
+                renderLiveDuration();
+                activeWrap.style.display = 'inline';
+                activeLookupTimer = setInterval(renderLiveDuration, 1000);
+            } else {
+                activeEl.textContent = "Chưa có dữ liệu mốc tạo";
+                activeWrap.style.display = 'inline';
+            }
+
+            saveStkSearchHistory(stk, upperName);
+        } catch (err) {
+            document.getElementById('resName').textContent = "Lỗi kết nối!";
+            activeWrap.style.display = 'none';
+        }
     }
 
     async function loadTasks() {
         const container = document.getElementById('taskListContainer');
         try {
             const res = await fetch(`${DB_URL}/nkpay_tasks.json`);
+            if (!res.ok) {
+                container.innerHTML = `<div style="text-align: center; font-size: 12px; color: var(--pink);">Lỗi tải việc làm (${res.status})</div>`;
+                return;
+            }
             let tasksObj = await res.json();
+            let updated = false;
+
             if (!tasksObj) {
-                tasksObj = { task1: { name: "Nhiệm vụ khởi nghiệp NKPay", desc: "Đọc hướng dẫn và bấm nhận thưởng.", price: 20000, tip: 5000 } };
+                tasksObj = {};
+                updated = true;
+            }
+
+            if (!tasksObj.task1) {
+                tasksObj.task1 = {
+                    name: "Nhiệm vụ khởi nghiệp NKPay",
+                    desc: "Đọc hướng dẫn và bấm nhận thưởng.",
+                    price: 20000,
+                    tip: 5000
+                };
+                updated = true;
+            }
+
+            const desiredTapXuTask = {
+                name: "TAP XU THÀNH TIỀN",
+                desc: "Đối tác: TKILL.COM.VN.NK — Truy cập không giới hạn để kiếm xu/tiền thoải mái.",
+                link: "https://eew9677-byte.github.io/NKATV/",
+                unlimitedAccess: true
+            };
+
+            if (
+                !tasksObj.task_tapxu ||
+                !tasksObj.task_tapxu.unlimitedAccess ||
+                tasksObj.task_tapxu.price !== undefined ||
+                tasksObj.task_tapxu.tip !== undefined
+            ) {
+                tasksObj.task_tapxu = desiredTapXuTask;
+                updated = true;
+            }
+
+            if (updated) {
                 await fetch(`${DB_URL}/nkpay_tasks.json`, { method: 'PUT', body: JSON.stringify(tasksObj) });
             }
 
@@ -548,6 +807,24 @@
             container.innerHTML = '';
             Object.keys(tasksObj).forEach(taskId => {
                 const task = tasksObj[taskId];
+                const isUnlimitedLink = Boolean(task.unlimitedAccess);
+                const taskLink = task.link || "";
+
+                if (isUnlimitedLink) {
+                    const card = document.createElement('div');
+                    card.className = 'task-card';
+                    card.style.borderColor = 'var(--cyan)';
+                    card.innerHTML = `
+                        <div style="font-weight: bold; color: var(--cyan); margin-bottom: 4px;">📌 ${task.name}</div>
+                        <div style="font-size: 12px; color: #cbd5e1; margin-bottom: 6px;">${task.desc}</div>
+                        ${taskLink ? `<div class="task-link-tag">🔗 ${taskLink}</div>` : ''}
+                        <div style="font-size: 11px; color: var(--green); margin-bottom: 8px;">♾️ Truy cập không giới hạn • Không trừ/cộng cố định 25,000đ</div>
+                        <button class="btn" style="background: var(--cyan); color: #000; box-shadow: 0 0 10px var(--cyan); margin-top: 0; padding: 9px; font-size: 12px;" onclick="openUnlimitedTaskLink('${taskLink}')">🚀 TRUY CẬP TKILL (KHÔNG GIỚI HẠN)</button>
+                    `;
+                    container.appendChild(card);
+                    return;
+                }
+
                 const totalPrice = (parseInt(task.price) || 0) + (parseInt(task.tip) || 0);
                 const isDone = completedTasks[taskId];
 
@@ -556,15 +833,26 @@
                 card.innerHTML = `
                     <div style="font-weight: bold; color: var(--yellow); margin-bottom: 4px;">📌 ${task.name}</div>
                     <div style="font-size: 12px; color: #cbd5e1; margin-bottom: 6px;">${task.desc}</div>
+                    ${taskLink ? `<div class="task-link-tag">🔗 ${taskLink}</div>` : ''}
                     <div style="font-size: 12px; color: var(--green); margin-bottom: 8px;">💰 Tổng: <b>${formatMoney(totalPrice)} đ</b></div>
-                    <button class="btn" style="margin-top: 0; padding: 8px; font-size: 12px; ${isDone ? 'background: #334155; color: #94a3b8; cursor: not-allowed;' : ''}" ${isDone ? 'disabled' : ''} onclick="completeTask('${taskId}', ${totalPrice}, '${task.name}')">${isDone ? '✅ ĐÃ LÀM' : '✅ NHẬN THƯỞNG'}</button>
+                    <button class="btn" style="margin-top: 0; padding: 8px; font-size: 12px; ${isDone ? 'background: #334155; color: #94a3b8; cursor: not-allowed;' : ''}" ${isDone ? 'disabled' : ''} onclick="completeTask('${taskId}', ${totalPrice}, '${task.name.replace(/'/g, "\\'")}', '${taskLink}')">${isDone ? '✅ ĐÃ LÀM' : (taskLink ? '🚀 MỞ WEB & NHẬN THƯỞNG' : '✅ NHẬN THƯỞNG')}</button>
                 `;
                 container.appendChild(card);
             });
         } catch (err) {}
     }
 
-    async function completeTask(taskId, totalMoney, taskName) {
+    function openUnlimitedTaskLink(taskLink) {
+        if (taskLink) {
+            window.open(taskLink, '_blank');
+        }
+    }
+
+    async function completeTask(taskId, totalMoney, taskName, taskLink) {
+        if (taskLink) {
+            window.open(taskLink, '_blank');
+        }
+
         const completedTasks = myData.completedTasks || {};
         if (completedTasks[taskId]) return;
 
@@ -586,8 +874,13 @@
     }
 
     function formatMoney(num) { return Number(num || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
-    function copySTK() { navigator.clipboard.writeText(myData.stk); alert("📋 Đã sao chép STK: " + myData.stk); }
+    function copySTK() {
+        if (!myData.stk) { alert("⚠️ Chưa tải được STK!"); return; }
+        navigator.clipboard.writeText(myData.stk);
+        alert("📋 Đã sao chép STK: " + myData.stk);
+    }
     function showQRModal() {
+        if (!myData.stk) { alert("⚠️ Chưa tải được STK!"); return; }
         document.getElementById('modalStkText').textContent = myData.stk;
         document.getElementById('qrImage').src = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=STK:${myData.stk}-NKPay`;
         document.getElementById('qrModal').style.display = 'flex';
@@ -597,36 +890,8 @@
     function closeCardModal() { document.getElementById('cardModal').style.display = 'none'; }
     function copyCardCode() { navigator.clipboard.writeText(document.getElementById('generatedCardCode').textContent); alert("📋 Đã sao chép mã!"); }
 
-    function updateCardCost() {
-        const val = parseInt(document.getElementById('cardDenomination').value);
-        const tax = val * 0.03;
-        document.getElementById('cardCostPreview').innerHTML = `Mệnh giá: <b>${formatMoney(val)}đ</b> | Thuế 3%: <b>${formatMoney(tax)}đ</b> | Tổng: <b style="color:var(--pink);">${formatMoney(val + tax)}đ</b>`;
-    }
-
-    async function createNKCard() {
-        const val = parseInt(document.getElementById('cardDenomination').value);
-        const totalCost = val + (val * 0.03);
-
-        if (totalCost > (myData.balance || 0)) { alert("❌ Số dư ví không đủ!"); return; }
-
-        let cardCode = "";
-        for(let i=0; i<12; i++) { cardCode += Math.floor(Math.random() * 10); }
-
-        const now = new Date();
-        const timeStr = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')} - ${now.getDate()}/${now.getMonth()+1}/${now.getFullYear()}`;
-
-        const newBalance = myData.balance - totalCost;
-        const history = myData.history ? (Array.isArray(myData.history) ? myData.history : Object.values(myData.history)) : [];
-        history.push({ type: 'OUT', amount: totalCost, note: `Tạo NKCard ${formatMoney(val)}đ (Đã gồm 3% thuế)`, time: timeStr });
-
-        await fetch(`${DB_URL}/nkpay_accounts/${currentUser}.json`, { method: 'PATCH', body: JSON.stringify({ balance: newBalance, history: history }) });
-        await fetch(`${DB_URL}/nkpay_cards/${cardCode}.json`, { method: 'PUT', body: JSON.stringify({ amount: val, creator: currentUser, used: false, usedBy: null, usedTime: null, createdAt: timeStr }) });
-
-        document.getElementById('cardValPreview').textContent = formatMoney(val) + " đ";
-        document.getElementById('cardCostTotal').textContent = formatMoney(totalCost) + " đ";
-        document.getElementById('generatedCardCode').textContent = cardCode;
-        document.getElementById('cardModal').style.display = 'flex';
-        await syncWallet();
+    function createNKCard() {
+        alert("🔧 Tính năng tạo thẻ NKCard hiện đang bảo trì!");
     }
 
     function switchTab(e, tabId) {
